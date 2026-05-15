@@ -217,3 +217,14 @@ class LIBERO_100(Benchmark):
         super().__init__(task_order_index=task_order_index)
         self.name = "libero_100"
         self._make_benchmark()
+
+
+# Import CompoSuite benchmarks (registers them automatically)
+from libero.libero.benchmark.composuite_benchmark import (
+    COMPOSUITE_PICKPLACE,
+    COMPOSUITE_PUSH,
+    COMPOSUITE_FULL,
+    CompoSuiteBenchmark,
+    CompoSuiteTask,
+    generate_composuite_tasks,
+)

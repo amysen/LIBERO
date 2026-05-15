@@ -10,3 +10,16 @@ ROBOT_CLASS_MAPPING.update(
         "OnTheGroundPanda": SingleArm,
     }
 )
+
+# CompoSuite robots
+try:
+    from libero.libero.envs.composuite.robots import MountedIIWA, MountedJaco, MountedGen3
+    ROBOT_CLASS_MAPPING.update(
+        {
+            "MountedIIWA": SingleArm,
+            "MountedJaco": SingleArm,
+            "MountedGen3": SingleArm,
+        }
+    )
+except ImportError:
+    pass  # CompoSuite not installed

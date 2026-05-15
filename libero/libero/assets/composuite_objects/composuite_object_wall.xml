@@ -1,0 +1,23 @@
+<mujoco model="object_wall">
+  <asset>
+    <texture type="2d" name="brick_tex" builtin="checker" width="100" height="100" rgb1="0.8 0.3 0.3" rgb2="0.9 0.4 0.4"/>
+    <material name="BrickWall" texture="brick_tex" specular="1" shininess="0.3" rgba="1 0.3 0.3 1"/>
+  </asset>
+  <worldbody>
+    <body>
+      <body name="object" pos="0 0 0">
+        <!-- Visual geom (group 1) -->
+          <geom material="BrickWall" type="box" size="0.005 0.12 0.125"
+              rgba="0.9 0.3 0.3 1" pos="0 0 0.125"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Collision geom (group 0) -->
+          <geom type="box" size="0.005 0.12 0.125"
+              rgba="0.9 0.3 0.3 0" pos="0 0 0.125"
+              contype="1" conaffinity="1" mass="1000" group="0"/>
+      </body>
+      <site rgba="0 0 0 0" size="0.005" pos="0 0 0" name="bottom_site"/>
+      <site rgba="0 0 0 0" size="0.005" pos="0 0 0.25" name="top_site"/>
+      <site rgba="0 0 0 0" size="0.005" pos="0.005 0.12 0" name="horizontal_radius_site"/>
+    </body>
+  </worldbody>
+</mujoco>

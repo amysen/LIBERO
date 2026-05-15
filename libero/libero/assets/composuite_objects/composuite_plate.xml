@@ -1,0 +1,31 @@
+<mujoco model="composuite_plate">
+  <asset>
+    <texture type="2d" name="plate_tex" builtin="flat" width="100" height="100" rgb1="0.92 0.92 0.95"/>
+    <material name="plate_mat" texture="plate_tex" specular="0.8" shininess="0.8"/>
+  </asset>
+  <worldbody>
+    <body>
+      <body name="object">
+        <!-- Just the plate disc. Body origin is at the disc's bottom face
+             (z=0), so the env can drop the disc onto the shelf top by
+             setting body z = shelf_top + tiny_gap.
+             Disc: cylinder r=0.060, half-height=0.009
+                   centre (0,0,0.009) -> spans z in [0, 0.018]
+             18 mm thick: wider than the Panda gripper's natural closed
+             finger gap (~12-14 mm), so the actuator must COMPRESS the
+             disc to close. That compression is what generates the normal
+             force needed for friction-based pull. -->
+        <geom type="cylinder" size="0.060 0.009" pos="0 0 0.009"
+              rgba="0.92 0.92 0.95 1" material="plate_mat"
+              contype="0" conaffinity="0" group="1"/>
+        <geom type="cylinder" size="0.060 0.009" pos="0 0 0.009"
+              rgba="0 0 0 0" density="60"
+              friction="20.0 2.0 0.2" solimp="0.998 0.998 0.001"
+              solref="0.001 1" group="0"/>
+      </body>
+      <site name="bottom_site"            rgba="0 0 0 0" size="0.005" pos="0 0 0"/>
+      <site name="top_site"               rgba="0 0 0 0" size="0.005" pos="0 0 0.018"/>
+      <site name="horizontal_radius_site" rgba="0 0 0 0" size="0.005" pos="0.060 0 0.009"/>
+    </body>
+  </worldbody>
+</mujoco>

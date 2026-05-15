@@ -1,0 +1,60 @@
+<mujoco model="trash_can">
+  <asset>
+    <texture type="2d" name="can_tex" builtin="checker" width="100" height="100" rgb1="0.3 0.3 0.3" rgb2="0.4 0.4 0.4"/>
+    <material name="TrashCanMat" texture="can_tex" specular="0.5" shininess="0.3" rgba="0.35 0.35 0.35 1"/>
+  </asset>
+  <worldbody>
+    <body>
+      <body name="object">
+        <!-- Cylindrical trash can with opening at top -->
+        <!-- Solid bottom / floor (visual) -->
+        <geom type="cylinder" size="0.08 0.012"
+              rgba="0.3 0.3 0.3 1" material="TrashCanMat" pos="0 0 0.012"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Solid bottom / floor (collision) -->
+        <geom type="cylinder" size="0.08 0.012"
+              rgba="0.3 0.3 0.3 0" pos="0 0 0.012"
+              contype="1" conaffinity="1" mass="500" group="0"/>
+
+        <!-- Front wall (visual) -->
+        <geom type="box" size="0.08 0.003 0.10"
+              rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="0 0.083 0.105"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Front wall (collision) -->
+        <geom type="box" size="0.08 0.003 0.10"
+              rgba="0.35 0.35 0.35 0" pos="0 0.083 0.105"
+              contype="1" conaffinity="1" mass="200" group="0"/>
+
+        <!-- Back wall (visual) -->
+        <geom type="box" size="0.08 0.003 0.10"
+              rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="0 -0.083 0.105"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Back wall (collision) -->
+        <geom type="box" size="0.08 0.003 0.10"
+              rgba="0.35 0.35 0.35 0" pos="0 -0.083 0.105"
+              contype="1" conaffinity="1" mass="200" group="0"/>
+
+        <!-- Left wall (visual) -->
+        <geom type="box" size="0.003 0.08 0.10"
+              rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="0.083 0 0.105"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Left wall (collision) -->
+        <geom type="box" size="0.003 0.08 0.10"
+              rgba="0.35 0.35 0.35 0" pos="0.083 0 0.105"
+              contype="1" conaffinity="1" mass="200" group="0"/>
+
+        <!-- Right wall (visual) -->
+        <geom type="box" size="0.003 0.08 0.10"
+              rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="-0.083 0 0.105"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Right wall (collision) -->
+        <geom type="box" size="0.003 0.08 0.10"
+              rgba="0.35 0.35 0.35 0" pos="-0.083 0 0.105"
+              contype="1" conaffinity="1" mass="200" group="0"/>
+      </body>
+      <site rgba="0 0 0 0" size="0.005" pos="0 0 0" name="bottom_site"/>
+      <site rgba="0 0 0 0" size="0.005" pos="0 0 0.20" name="top_site"/>
+      <site rgba="0 0 0 0" size="0.005" pos="0.08 0.08 0" name="horizontal_radius_site"/>
+    </body>
+  </worldbody>
+</mujoco>

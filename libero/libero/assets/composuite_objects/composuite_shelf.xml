@@ -1,0 +1,61 @@
+<mujoco model="shelf">
+  <asset>
+    <texture type="2d" name="wood_tex" builtin="checker" width="100" height="100" rgb1="0.6 0.4 0.2" rgb2="0.7 0.5 0.3"/>
+    <material name="WoodMat" texture="wood_tex" specular="0.3" shininess="0.2" rgba="0.65 0.45 0.25 1"/>
+  </asset>
+  <worldbody>
+    <body>
+      <body name="object">
+        <!-- Elevated shelf platform -->
+        <!-- Shelf surface (visual) -->
+        <geom type="box" size="0.12 0.12 0.01"
+              rgba="0.65 0.45 0.25 1" material="WoodMat" pos="0 0 0.16"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Shelf surface (collision) -->
+        <geom type="box" size="0.12 0.12 0.01"
+              rgba="0.65 0.45 0.25 0" pos="0 0 0.16"
+              contype="1" conaffinity="1" mass="300" group="0"/>
+
+        <!-- Support legs -->
+        <!-- Front-left leg (visual) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 1" material="WoodMat" pos="0.10 0.10 0.075"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Front-left leg (collision) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 0" pos="0.10 0.10 0.075"
+              contype="1" conaffinity="1" mass="50" group="0"/>
+
+        <!-- Front-right leg (visual) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 1" material="WoodMat" pos="-0.10 0.10 0.075"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Front-right leg (collision) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 0" pos="-0.10 0.10 0.075"
+              contype="1" conaffinity="1" mass="50" group="0"/>
+
+        <!-- Back-left leg (visual) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 1" material="WoodMat" pos="0.10 -0.10 0.075"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Back-left leg (collision) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 0" pos="0.10 -0.10 0.075"
+              contype="1" conaffinity="1" mass="50" group="0"/>
+
+        <!-- Back-right leg (visual) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 1" material="WoodMat" pos="-0.10 -0.10 0.075"
+              contype="0" conaffinity="0" group="1"/>
+        <!-- Back-right leg (collision) -->
+        <geom type="cylinder" size="0.01 0.075"
+              rgba="0.6 0.4 0.2 0" pos="-0.10 -0.10 0.075"
+              contype="1" conaffinity="1" mass="50" group="0"/>
+      </body>
+      <site rgba="0 0 0 0" size="0.005" pos="0 0 0" name="bottom_site"/>
+      <site rgba="0 0 0 0" size="0.005" pos="0 0 0.17" name="top_site"/>
+      <site rgba="0 0 0 0" size="0.005" pos="0.12 0.12 0" name="horizontal_radius_site"/>
+    </body>
+  </worldbody>
+</mujoco>
