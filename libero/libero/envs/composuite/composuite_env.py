@@ -127,8 +127,14 @@ class CompoSuiteEnv(SingleArmEnv):
         camera_depths=False,
         camera_segmentations=None,
         renderer="mujoco",
+        # When True, override the agentview camera to pull back (pos=[0.74,0,1.72],
+        # fovy=52) so the larger CompoSuite table fits in frame. When False, leave
+        # the scene XML default (pos=[0.5,0,1.35], default fovy ~45) so the framing
+        # matches the LIBERO benchmark cameras that pi05_libero was trained on.
+        use_composuite_agentview=True,
         **kwargs,
     ):
+        self._use_composuite_agentview = use_composuite_agentview
         # Store compositional task configuration
         self.robot_type = robot
         self.object_type = object_type
@@ -434,11 +440,25 @@ class CompoSuiteEnv(SingleArmEnv):
         """Sample a reachable, visible goal pose for the active objective."""
         table_z = self.table_offset[2]
         if self.object_type == "plate" and self.objective_type == "pick_and_place":
-            # The side-grasp plate task needs a horizontal wrist during
-            # placement. The generic pick-and-place goal sampler places goals
-            # in +x, which the Panda reaches only by pitching the wrist down.
-            # Keep the destination shelf in the validated horizontal-wrist
-            # workspace for clean slide-and-place demonstrations.
+            # Side-grasp plate placement keeps a horizontal wrist throughout
+            # and the scripted controller's +y carry direction requires
+            # dest_y > source_y. With the elevated LIBERO camera (cam_z=1.85
+            # for CompoSuite's z=0.9 table), the workspace at y up to ~0.32
+            # stays in the frame.
+            shelf_top_z = table_z + 0.122
+            x_range = (-0.22, -0.06)
+            y_range = (0.22, 0.32)
+            src_x_min, src_x_max = -0.08, 0.08
+            src_y_min, src_y_max = 0.02, 0.18
+            min_sep = 0.085
+            for _ in range(50):
+                dx = np.random.uniform(*x_range)
+                dy = np.random.uniform(*y_range)
+                cx = np.clip(dx, src_x_min, src_x_max)
+                cy = np.clip(dy, src_y_min, src_y_max)
+                if np.hypot(dx - cx, dy - cy) >= min_sep:
+                    return np.array([dx, dy, shelf_top_z])
+            # Rejection budget exhausted: fall back to the original fixed pose.
             return self._default_goal_position()
         if self.objective_type in ["pick_and_place", "push"]:
             z = self.right_bin_pos[2]
@@ -573,12 +593,28 @@ class CompoSuiteEnv(SingleArmEnv):
         )
         mujoco_arena.set_origin([0, 0, 0])
 
-        # Set up camera
-        mujoco_arena.set_camera(
-            camera_name="agentview",
-            pos=[0.74, 0.0, 1.72],
-            quat=[0.6380177736282349, 0.3048497438430786, 0.30484986305236816, 0.6380177736282349],
-        )
+        # Set up camera. The pulled-back composuite-original agentview is only
+        # used when explicitly opted into. Otherwise mimic the pi05_libero
+        # training POV: libero_object/libero_goal/etc. use the
+        # Libero_Floor_Manipulation problem class which overrides agentview
+        # to pos=[0.897, 0, 0.65], quat=[0.618, 0.343, 0.343, 0.618]
+        # with workspace on the floor (z=0). CompoSuite's workspace surface
+        # is the table top at z = table_offset_z + table_half_thickness, so
+        # we shift the camera up by that workspace_z to keep the same
+        # camera-to-workspace geometry pi05_libero was trained on.
+        if self._use_composuite_agentview:
+            mujoco_arena.set_camera(
+                camera_name="agentview",
+                pos=[0.74, 0.0, 1.72],
+                quat=[0.6380177736282349, 0.3048497438430786, 0.30484986305236816, 0.6380177736282349],
+            )
+        else:
+            workspace_z = self.table_offset[2] + self.table_full_size[2] / 2
+            mujoco_arena.set_camera(
+                camera_name="agentview",
+                pos=[0.8965773716836134, 0.0, 0.65 + workspace_z],
+                quat=[0.6182166934013367, 0.3432307541370392, 0.3432314395904541, 0.6182177066802979],
+            )
         mujoco_arena.set_camera(
             camera_name="frontview",
             pos=[1.0, 0.0, 1.48],
@@ -649,11 +685,10 @@ class CompoSuiteEnv(SingleArmEnv):
         # places the gripper site ~4-5 cm to +y of the base centreline;
         # spawning the disc there lets the arm grasp without an OSC y-bias.
         if self.object_type == "plate":
-            # Spawn disc inside the natural reach pocket of the Panda arm
-            # in its horizontal-forward wrist pose. Empirically the eef
-            # settles at world (~obj_x+0.055, ~obj_y+0.025) when commanded
-            # to (obj_x-0.05, obj_y, grasp_z); we therefore push the disc
-            # to where the eef naturally lands so the grasp is centred.
+            # Spawn disc inside the Panda's natural reach pocket for the
+            # horizontal-forward wrist pose. The elevated LIBERO camera
+            # used by this env (cam_z=1.85 for the z=0.9 CompoSuite table)
+            # keeps the full source+dest band visible.
             placement_x = [-0.08, 0.08]
             placement_y = [0.02, 0.18]
         elif self.obstacle_type in ["object_wall", "object_door"]:
@@ -723,11 +758,14 @@ class CompoSuiteEnv(SingleArmEnv):
 
         # Give agentview a little more breathing room so randomized objects
         # near the visible-table boundary still appear in rollout videos.
-        try:
-            agentview_id = self.sim.model.camera_name2id("agentview")
-            self.sim.model.cam_fovy[agentview_id] = 52.0
-        except Exception:
-            pass
+        # Skipped when use_composuite_agentview=False so LIBERO-trained policies
+        # see the framing they were trained on.
+        if self._use_composuite_agentview:
+            try:
+                agentview_id = self.sim.model.camera_name2id("agentview")
+                self.sim.model.cam_fovy[agentview_id] = 52.0
+            except Exception:
+                pass
 
     def _setup_observables(self):
         """Set up observables for the environment."""
