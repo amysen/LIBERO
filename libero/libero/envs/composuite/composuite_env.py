@@ -412,6 +412,30 @@ class CompoSuiteEnv(SingleArmEnv):
         xy = np.array(pos[:2])
         target_radius = self._object_radius(self.composuite_object)
         exclusions = [(np.array([0.0, 0.0]), 0.12)]
+        if self.object_type == "plate" and self.objective_type == "pick_and_place":
+            # The plate source shelf is a tall static fixture. Keep it well
+            # clear of the Panda reset wrist / forearm lane; otherwise broad
+            # source sampling can spawn the shelf intersecting the arm before
+            # the first controller action.
+            exclusions.extend(
+                [
+                    (np.array([-0.22, 0.02]), 0.18),
+                    (np.array([-0.08, 0.00]), 0.10),
+                    (np.array([0.08, -0.02]), 0.09),
+                ]
+            )
+            try:
+                goal_y = float(self._get_goal_position()[1])
+                # Negative-y source starts are not reachable with the current
+                # plate side-grasp controller. For right-side goal demos, keep
+                # the source in the proven central/left pickup pocket and vary
+                # the second stand to a modest negative-y band.
+                if goal_y > 0 and xy[1] < 0.04:
+                    return False
+                if goal_y < 0 and not (0.04 <= xy[1] <= 0.16):
+                    return False
+            except Exception:
+                pass
         try:
             exclusions.append((self._get_goal_position()[:2], self._target_goal_clearance(target_radius)))
         except Exception:
@@ -437,8 +461,29 @@ class CompoSuiteEnv(SingleArmEnv):
             # The side-grasp plate task needs a horizontal wrist during
             # placement. The generic pick-and-place goal sampler places goals
             # in +x, which the Panda reaches only by pitching the wrist down.
-            # Keep the destination shelf in the validated horizontal-wrist
-            # workspace for clean slide-and-place demonstrations.
+            # Sample the destination shelf inside the validated horizontal-
+            # wrist workspace so demos vary without forcing wrist pitch.
+            forced_side = os.environ.get("COMPOSUITE_PLATE_GOAL_SIDE", "").strip().lower()
+            if forced_side in {"right", "negative", "neg", "-y"}:
+                sides = [-1.0]
+            elif forced_side in {"left", "positive", "pos", "+y"}:
+                sides = [1.0]
+            else:
+                sides = [-1.0, 1.0]
+            for _ in range(100):
+                side = np.random.choice(sides)
+                goal_y = (
+                    np.random.uniform(0.24, 0.38)
+                    if side > 0
+                    else -np.random.uniform(0.07, 0.18)
+                )
+                xy = np.array([
+                    np.random.uniform(-0.02, 0.09) if side < 0 else np.random.uniform(-0.18, -0.06),
+                    goal_y,
+                ])
+                if np.linalg.norm(xy - np.array([0.0, 0.0])) < 0.12:
+                    continue
+                return np.array([xy[0], xy[1], self.table_offset[2] + 0.122])
             return self._default_goal_position()
         if self.objective_type in ["pick_and_place", "push"]:
             z = self.right_bin_pos[2]
@@ -573,10 +618,13 @@ class CompoSuiteEnv(SingleArmEnv):
         )
         mujoco_arena.set_origin([0, 0, 0])
 
-        # Set up camera
+        # Set up camera. Use the standard LIBERO agentview pose (matches what
+        # pi05_libero was pretrained on). The previous CompoSuite-specific pose
+        # [0.74, 0, 1.72] sat ~8cm further back and ~11cm higher, shrinking
+        # objects in the frame and degrading the pretrained visual features.
         mujoco_arena.set_camera(
             camera_name="agentview",
-            pos=[0.74, 0.0, 1.72],
+            pos=[0.6586131746834771, 0.0, 1.6103500240372423],
             quat=[0.6380177736282349, 0.3048497438430786, 0.30484986305236816, 0.6380177736282349],
         )
         mujoco_arena.set_camera(
@@ -654,8 +702,8 @@ class CompoSuiteEnv(SingleArmEnv):
             # settles at world (~obj_x+0.055, ~obj_y+0.025) when commanded
             # to (obj_x-0.05, obj_y, grasp_z); we therefore push the disc
             # to where the eef naturally lands so the grasp is centred.
-            placement_x = [-0.08, 0.08]
-            placement_y = [0.02, 0.18]
+            placement_x = [-0.10, 0.10]
+            placement_y = [0.04, 0.24]
         elif self.obstacle_type in ["object_wall", "object_door"]:
             # Obstacle demos are easiest to read when the barrier and object
             # share the camera centerline, with the object set back behind
@@ -721,13 +769,11 @@ class CompoSuiteEnv(SingleArmEnv):
             for decoy in self.clutter_objects
         ]
 
-        # Give agentview a little more breathing room so randomized objects
-        # near the visible-table boundary still appear in rollout videos.
-        try:
-            agentview_id = self.sim.model.camera_name2id("agentview")
-            self.sim.model.cam_fovy[agentview_id] = 52.0
-        except Exception:
-            pass
+        # NOTE: previously this re-set the agentview FOV to 52deg "for breathing
+        # room", but combined with the now-LIBERO-standard agentview pose that
+        # produced a wider-than-pretrained frame. Standard LIBERO uses the XML
+        # default FOV (~45deg); we leave it untouched so framings match what
+        # pi05_libero was trained on.
 
     def _setup_observables(self):
         """Set up observables for the environment."""
@@ -963,6 +1009,15 @@ class CompoSuiteEnv(SingleArmEnv):
             if self.object_type == "plate":
                 in_goal_region = np.linalg.norm(object_pos[:2] - goal_pos[:2]) < 0.1
                 z_tol = 0.025
+                try:
+                    eef_site_id = self.sim.model.site_name2id("gripper0_grip_site")
+                    eef_pos = np.array(self.sim.data.site_xpos[eef_site_id])
+                    eef_clear = (
+                        np.linalg.norm(eef_pos[:2] - object_pos[:2]) > 0.09
+                        or eef_pos[2] > object_pos[2] + 0.09
+                    )
+                except Exception:
+                    eef_clear = True
             else:
                 # The pick-and-place goal is a square tray with ~0.10 m
                 # half-extents, so use the actual randomized tray pose and a
@@ -970,8 +1025,9 @@ class CompoSuiteEnv(SingleArmEnv):
                 xy_delta = np.abs(object_pos[:2] - goal_pos[:2])
                 in_goal_region = np.all(xy_delta < 0.105)
                 z_tol = 0.06
+                eef_clear = True
             at_goal_height = abs(object_pos[2] - goal_pos[2]) < z_tol
-            return in_goal_region and at_goal_height
+            return in_goal_region and at_goal_height and eef_clear
 
         elif self.objective_type == "push":
             # Object at goal position (on table surface)
