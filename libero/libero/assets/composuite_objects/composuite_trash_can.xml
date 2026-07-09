@@ -6,17 +6,19 @@
   <worldbody>
     <body>
       <body name="object">
-        <!-- Cylindrical trash can with opening at top -->
-        <!-- Solid bottom / floor (visual) -->
+        <!-- Original grey textured exterior walls; LIGHTER-grey interior (floor + inner liners) -->
+        <!-- so the lit cavity reads clearly as an open bin. -->
+
+        <!-- Solid bottom / floor (visual): lighter-grey interior floor -->
         <geom type="cylinder" size="0.08 0.012"
-              rgba="0.3 0.3 0.3 1" material="TrashCanMat" pos="0 0 0.012"
+              rgba="0.6 0.6 0.6 1" pos="0 0 0.012"
               contype="0" conaffinity="0" group="1"/>
         <!-- Solid bottom / floor (collision) -->
         <geom type="cylinder" size="0.08 0.012"
               rgba="0.3 0.3 0.3 0" pos="0 0 0.012"
               contype="1" conaffinity="1" mass="500" group="0"/>
 
-        <!-- Front wall (visual) -->
+        <!-- Front wall (visual): grey exterior -->
         <geom type="box" size="0.08 0.003 0.10"
               rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="0 0.083 0.105"
               contype="0" conaffinity="0" group="1"/>
@@ -24,8 +26,12 @@
         <geom type="box" size="0.08 0.003 0.10"
               rgba="0.35 0.35 0.35 0" pos="0 0.083 0.105"
               contype="1" conaffinity="1" mass="200" group="0"/>
+        <!-- Front wall inner liner (visual): lighter-grey interior -->
+        <geom type="box" size="0.08 0.0012 0.10"
+              rgba="0.6 0.6 0.6 1" pos="0 0.0792 0.105"
+              contype="0" conaffinity="0" group="1"/>
 
-        <!-- Back wall (visual) -->
+        <!-- Back wall (visual): grey exterior -->
         <geom type="box" size="0.08 0.003 0.10"
               rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="0 -0.083 0.105"
               contype="0" conaffinity="0" group="1"/>
@@ -33,8 +39,12 @@
         <geom type="box" size="0.08 0.003 0.10"
               rgba="0.35 0.35 0.35 0" pos="0 -0.083 0.105"
               contype="1" conaffinity="1" mass="200" group="0"/>
+        <!-- Back wall inner liner (visual): lighter-grey interior -->
+        <geom type="box" size="0.08 0.0012 0.10"
+              rgba="0.6 0.6 0.6 1" pos="0 -0.0792 0.105"
+              contype="0" conaffinity="0" group="1"/>
 
-        <!-- Left wall (visual) -->
+        <!-- Left wall (visual): grey exterior -->
         <geom type="box" size="0.003 0.08 0.10"
               rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="0.083 0 0.105"
               contype="0" conaffinity="0" group="1"/>
@@ -42,8 +52,12 @@
         <geom type="box" size="0.003 0.08 0.10"
               rgba="0.35 0.35 0.35 0" pos="0.083 0 0.105"
               contype="1" conaffinity="1" mass="200" group="0"/>
+        <!-- Left wall inner liner (visual): lighter-grey interior -->
+        <geom type="box" size="0.0012 0.08 0.10"
+              rgba="0.6 0.6 0.6 1" pos="0.0792 0 0.105"
+              contype="0" conaffinity="0" group="1"/>
 
-        <!-- Right wall (visual) -->
+        <!-- Right wall (visual): grey exterior -->
         <geom type="box" size="0.003 0.08 0.10"
               rgba="0.35 0.35 0.35 1" material="TrashCanMat" pos="-0.083 0 0.105"
               contype="0" conaffinity="0" group="1"/>
@@ -51,6 +65,10 @@
         <geom type="box" size="0.003 0.08 0.10"
               rgba="0.35 0.35 0.35 0" pos="-0.083 0 0.105"
               contype="1" conaffinity="1" mass="200" group="0"/>
+        <!-- Right wall inner liner (visual): lighter-grey interior -->
+        <geom type="box" size="0.0012 0.08 0.10"
+              rgba="0.6 0.6 0.6 1" pos="-0.0792 0 0.105"
+              contype="0" conaffinity="0" group="1"/>
       </body>
       <site rgba="0 0 0 0" size="0.005" pos="0 0 0" name="bottom_site"/>
       <site rgba="0 0 0 0" size="0.005" pos="0 0 0.20" name="top_site"/>

@@ -59,7 +59,8 @@ ROBOT_MAPPING = {
 }
 
 
-def get_composuite_object(object_type: str, name: str = None, color: str = None):
+def get_composuite_object(object_type: str, name: str = None, color: str = None,
+                          plate_thickness: str = "thin"):
     """Factory function to create CompoSuite objects."""
     if name is None:
         name = f"composuite_{object_type}"
@@ -74,6 +75,8 @@ def get_composuite_object(object_type: str, name: str = None, color: str = None)
     if object_type not in object_classes:
         raise ValueError(f"Unknown object type: {object_type}. Available: {list(object_classes.keys())}")
 
+    if object_type == "plate":
+        return CompoSuitePlate(name=name, color=color, thickness=plate_thickness)
     return object_classes[object_type](name=name, color=color)
 
 
@@ -102,6 +105,11 @@ class CompoSuiteEnv(SingleArmEnv):
         objective: str = "pick_and_place",
         clutter: str = "none",
         target_color: str = "random",
+        # Curriculum knob: "thick" spawns the double-thickness plate
+        # (composuite_plate_thick*.xml, 36 mm rim) whose side pinch is far
+        # more tolerant; "thin" is the original 18 mm disc. Ignored for
+        # non-plate objects.
+        plate_thickness: str = "thin",
         use_shaped_reward: bool = True,
         use_task_descriptor: bool = True,
         robots="Panda",
@@ -141,6 +149,7 @@ class CompoSuiteEnv(SingleArmEnv):
         self.obstacle_type = obstacle
         self.objective_type = objective
         self.clutter_type = clutter
+        self.plate_thickness = plate_thickness
         self.target_color_mode = target_color
         self.current_target_color = (
             target_color
@@ -303,6 +312,48 @@ class CompoSuiteEnv(SingleArmEnv):
             return max(0.16, target_radius + self._goal_radius() + 0.04)
         return target_radius + self._goal_radius() + 0.06
 
+    def _agentview_cam_xy(self) -> np.ndarray:
+        """XY of the agentview camera, matching the poses set in _load_model.
+
+        Both cameras sit on the +x side at y=0 looking back toward the
+        workspace, so the tall trash-can/shelf fixtures cast their occlusion
+        shadow along this camera->goal ray.
+        """
+        if self._use_composuite_agentview:
+            return np.array([0.74, 0.0])
+        return np.array([0.8965773716836134, 0.0])
+
+    def _target_occluded_by_goal(self, xy: np.ndarray) -> bool:
+        """True if the target spawn is hidden behind the (tall) goal fixture
+        from the agentview camera.
+
+        The distance-only exclusion in _target_spawn_valid keeps the target a
+        minimum distance from the goal but NOT out of its line-of-sight shadow,
+        so for trash_can/shelf the object can legally land BEHIND the can/shelf
+        where the policy cannot see it. Reject those: object beyond the goal
+        along the camera ray AND within the fixture's lateral shadow.
+        """
+        try:
+            cam = self._agentview_cam_xy()
+            goal = np.asarray(self._get_goal_position()[:2])
+        except Exception:
+            return False
+        v = goal - cam
+        L = float(np.linalg.norm(v))
+        if L < 1e-6:
+            return False
+        u = v / L
+        rel = np.asarray(xy) - cam
+        along = float(np.dot(rel, u))                   # along camera->goal ray
+        perp = float(np.linalg.norm(rel - along * u))   # lateral offset from ray
+        target_radius = self._object_radius(self.composuite_object)
+        # The trash can is a large, tall bin -- give its shadow a wider margin
+        # than the thin shelf. Treat objects level-with or behind the fixture
+        # (along > L - target_radius) as occluded.
+        margin = 0.10 if self.objective_type == "trash_can" else 0.04
+        shadow_half = self._goal_radius() + target_radius + margin
+        return along > L - target_radius and perp < shadow_half
+
     def _sample_clutter_positions(self, n: int) -> list:
         """Sample n random (x, y, table_z) positions on the table.
 
@@ -458,7 +509,14 @@ class CompoSuiteEnv(SingleArmEnv):
                 exclusions.append((self.sim.data.body_xpos[body_id][:2], target_radius + decoy_radius + 0.04))
             except Exception:
                 pass
-        return not any(np.linalg.norm(xy - center) < radius for center, radius in exclusions)
+        if any(np.linalg.norm(xy - center) < radius for center, radius in exclusions):
+            return False
+        # Tall goal fixtures (trash can, shelf) can occlude a target that is at a
+        # valid distance but behind them from the camera -- reject those so the
+        # policy is never asked to manipulate an object it cannot see.
+        if self.objective_type in ("trash_can", "shelf") and self._target_occluded_by_goal(xy):
+            return False
+        return True
 
     def _sample_goal_position(self) -> np.ndarray:
         """Sample a reachable, visible goal pose for the active objective."""
@@ -484,6 +542,27 @@ class CompoSuiteEnv(SingleArmEnv):
                     return np.array([dx, dy, shelf_top_z])
             # Rejection budget exhausted: fall back to the original fixed pose.
             return self._default_goal_position()
+        if self.object_type == "plate" and self.objective_type == "trash_can":
+            # Fair compositional probe: put the trash can in the SAME screen-left
+            # (+y) destination region as the trained pick_and_place shelf, but at
+            # table level (the can sits on the table). The learned +y carry motion
+            # then delivers the plate toward the trash can instead of a second shelf.
+            # The can is a TALL container (unlike the flat shelf), so the region is
+            # nudged further +y (to the arm's actual delivery point) so the wrist
+            # reaches toward the can rather than clipping it mid-carry.
+            x_range = (-0.22, -0.06)
+            y_range = (0.33, 0.43)
+            src_x_min, src_x_max = -0.08, 0.08
+            src_y_min, src_y_max = 0.02, 0.18
+            min_sep = 0.085
+            for _ in range(50):
+                dx = np.random.uniform(*x_range)
+                dy = np.random.uniform(*y_range)
+                cx = np.clip(dx, src_x_min, src_x_max)
+                cy = np.clip(dy, src_y_min, src_y_max)
+                if np.hypot(dx - cx, dy - cy) >= min_sep:
+                    return np.array([dx, dy, table_z])
+            return np.array([-0.15, 0.38, table_z])
         if self.objective_type in ["pick_and_place", "push"]:
             z = self.right_bin_pos[2]
             x_range = (0.06, 0.22)
@@ -647,7 +726,8 @@ class CompoSuiteEnv(SingleArmEnv):
 
         # Create the graspable object
         self.composuite_object = get_composuite_object(
-            self.object_type, color=self.current_target_color
+            self.object_type, color=self.current_target_color,
+            plate_thickness=self.plate_thickness,
         )
         self.objects_dict[self.composuite_object.name] = self.composuite_object
 
@@ -673,8 +753,10 @@ class CompoSuiteEnv(SingleArmEnv):
 
         # Plate pick-and-place uses a pair of static shelf-edge fixtures: one
         # source support for side-grasp pickup and one destination support.
-        # Trash-can plate tasks should contain no shelf fixture; the arm simply
-        # picks up the plate and drops it into the bin.
+        # Plate pick-and-place uses a source + destination shelf. The trash-can
+        # plate probe keeps the SAME source shelf (so the plate starts on a shelf
+        # for the trained side-grasp) but replaces the destination shelf with the
+        # trash can at the same screen-left (+y) location (see _sample_goal_position).
         self.plate_shelf_object = None
         self.plate_shelf2_object = None
         if self.object_type == "plate" and self.objective_type == "pick_and_place":
@@ -684,6 +766,10 @@ class CompoSuiteEnv(SingleArmEnv):
             self.plate_shelf2_object = PlateShelf(name="plate_shelf2")
             self.objects_dict[self.plate_shelf2_object.name] = self.plate_shelf2_object
             mujoco_objects.append(self.plate_shelf2_object)
+        elif self.object_type == "plate" and self.objective_type == "trash_can":
+            self.plate_shelf_object = PlateShelf(name="plate_shelf")
+            self.objects_dict[self.plate_shelf_object.name] = self.plate_shelf_object
+            mujoco_objects.append(self.plate_shelf_object)
 
         # Create clutter (movable distractor) objects.
         self.clutter_objects = []

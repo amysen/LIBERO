@@ -85,12 +85,23 @@ class CompoSuitePlate(CompoSuiteBaseObject):
     agent must approach from the side and grasp the edge horizontally.
     """
 
-    def __init__(self, name="composuite_plate", color=None):
+    # Disc half-heights per curriculum stage (must match the XMLs).
+    THICKNESS_HALF_HEIGHT = {"thin": 0.009, "thick": 0.018}
+
+    def __init__(self, name="composuite_plate", color=None, thickness="thin"):
+        assert thickness in self.THICKNESS_HALF_HEIGHT, (
+            f"Unknown plate thickness: {thickness}. "
+            f"Available: {list(self.THICKNESS_HALF_HEIGHT)}"
+        )
+        base = "composuite_plate" if thickness == "thin" else "composuite_plate_thick"
         super().__init__(
             name=name,
-            xml_name=_xml_with_optional_color("composuite_plate", color),
+            xml_name=_xml_with_optional_color(base, color),
             grasp_orientation="horizontal_edge",
         )
+        self.thickness = thickness
+        # Read by the scripted collector to set grasp/drop heights.
+        self.disc_half_height = self.THICKNESS_HALF_HEIGHT[thickness]
 
 
 @register_object
