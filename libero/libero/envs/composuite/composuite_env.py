@@ -11,6 +11,7 @@ Based on: "CompoSuite: A Compositional Reinforcement Learning Benchmark"
 (Mendez et al., 2022)
 """
 
+import logging
 import os
 import numpy as np
 from typing import Dict, Optional, Tuple, List
@@ -1055,6 +1056,78 @@ class CompoSuiteEnv(SingleArmEnv):
 
         # Forward simulation to update positions
         self.sim.forward()
+
+        # Dumbbell spawn validity: a large fraction of raw spawns tip over
+        # during the first settle steps with NO contact (the placement drop
+        # bounces the narrow bottom disc). A fallen dumbbell poses a different
+        # manipulation problem than the intended upright bar grasp, so treat
+        # tipped spawns as invalid and resample — mirroring the target-spawn
+        # validity loop above. Robot joint state is snapshotted around each
+        # settle burst because stepping physics lets the unactuated arm sag.
+        if (
+            getattr(self, "object_type", None) == "dumbbell"
+            and not self.deterministic_reset
+        ):
+            joint_name = self.composuite_object.joints[-1]
+            robot_qpos_idx = self.robots[0]._ref_joint_pos_indexes
+            robot_qvel_idx = self.robots[0]._ref_joint_vel_indexes
+            robot_qpos = np.array(self.sim.data.qpos[robot_qpos_idx])
+            qvel_addr0 = self.sim.model.get_joint_qvel_addr(joint_name)
+            for _spawn_try in range(20):
+                # Settle in bursts; accept when the object reads upright on
+                # TWO consecutive bursts (60 steps apart). Do not demand near-
+                # zero qvel: MuJoCo contact jitter keeps a resting cylinder's
+                # qvel noisy indefinitely, and requiring stillness made this
+                # loop discard perfectly good spawns 20 times in a row and
+                # exit on an unsettled resample (G1 attempt 10 logs).
+                upright_streak = 0
+                up_z, ang_speed = -1.0, float("inf")
+                for _burst in range(6):
+                    for _ in range(60):
+                        self.sim.step()
+                    self.sim.data.qpos[robot_qpos_idx] = robot_qpos
+                    self.sim.data.qvel[robot_qvel_idx] = 0.0
+                    self.sim.forward()
+                    xq = self.sim.data.body_xquat[self.obj_body_id]  # (w,x,y,z)
+                    up_z = 1.0 - 2.0 * (float(xq[1]) ** 2 + float(xq[2]) ** 2)
+                    if isinstance(qvel_addr0, tuple):
+                        qv = self.sim.data.qvel[qvel_addr0[0] : qvel_addr0[1]]
+                        ang_speed = float(np.linalg.norm(qv[3:6])) if len(qv) >= 6 else 0.0
+                    else:
+                        ang_speed = 0.0
+                    if up_z > 0.995 and ang_speed < 0.5:
+                        upright_streak += 1
+                        if upright_streak >= 2:
+                            break
+                    else:
+                        upright_streak = 0
+                    if up_z < 0.7:
+                        break  # already fallen, no point settling further
+                logging.info(
+                    "dumbbell spawn check try=%d up_z=%.3f ang=%.3f streak=%d",
+                    _spawn_try, up_z, ang_speed, upright_streak,
+                )
+                if upright_streak >= 2:
+                    break
+                candidate = None
+                for _ in range(1000):
+                    c = self.placement_initializer.sample()
+                    p, _, _ = next(iter(c.values()))
+                    if self._target_spawn_valid(np.array(p)):
+                        candidate = c
+                        break
+                if candidate is None:
+                    break
+                p, q, _obj = next(iter(candidate.values()))
+                self.sim.data.set_joint_qpos(
+                    joint_name, np.concatenate([np.array(p), np.array(q)])
+                )
+                qvel_addr = self.sim.model.get_joint_qvel_addr(joint_name)
+                if isinstance(qvel_addr, tuple):
+                    self.sim.data.qvel[qvel_addr[0] : qvel_addr[1]] = 0.0
+                else:
+                    self.sim.data.qvel[qvel_addr] = 0.0
+                self.sim.forward()
 
     def _get_env_state(self) -> Dict:
         """Get current environment state for reward computation."""
